@@ -1,0 +1,10 @@
+# Publish only what the page needs. Everything else stays on this computer.
+*
+!.gitignore
+!index.html
+!app.js
+!logic.js
+!shapes.js
+!style.css
+!manifest.webmanifest
+!icon.png
