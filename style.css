@@ -1,6 +1,6 @@
 :root{--blue:#1D4ED8;--navy:#14245C;--sky:#7CCBF7;--ink:#0F1C4A;--ground:var(--blue);--on:#fff;--a:#1739A6;--b:#3B6BF0;--c:#14245C}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%}html{overflow-x:clip}body{overflow-x:clip;touch-action:pan-y pinch-zoom}
 body{margin:0;font:400 17px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--ground);color:var(--on);display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
 body[data-tone=no]{--ground:#14245C;--a:#1D4ED8;--b:#24408F;--c:#0C1740}
 body[data-tone=partly],body[data-tone=tight]{--ground:#7CCBF7;--on:#0F1C4A;--a:#4FB2EE;--b:#A9DEFB;--c:#1D4ED8}
@@ -48,6 +48,7 @@ input::placeholder{color:inherit;opacity:.8}
 .rows b{font-weight:700;overflow-wrap:anywhere}
 .rows .open{grid-column:2}
 .rows small{display:block;font-size:15px;color:#43528A}
+.day{margin-top:30px}.day h2{display:flex;align-items:baseline;gap:12px;margin:0 0 8px}.day h2 span{font-size:52px;line-height:.9;letter-spacing:-.06em}.day p{margin:0;color:#43528A}
 .now b{color:var(--blue)}
 form.stack{display:grid;gap:12px;margin-top:14px}
 label{display:grid;gap:5px;font-weight:700}

@@ -4,12 +4,14 @@ import { shapes } from './shapes.js';
 /* ---------- saved on this device ---------- */
 const KEY = 'amifree.v1';
 const blank = { feeds: [], bridge: null, sample: false, done: {}, spent: {}, logs: [], own: [], mail: {}, plans: [], timer: null, set: {} };
+// The preview page runs on made-up data and never touches what's saved here.
+const DEMO = document.documentElement.hasAttribute('data-demo');
 let S = blank;
-try { S = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* start fresh */ }
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+if (DEMO) S = { ...blank, sample: true }; else try { S = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* start fresh */ }
+const save = () => DEMO || localStorage.setItem(KEY, JSON.stringify(S));
 const tz = L.DEFAULTS.tz;
 let live = { events: [], tasks: [], mail: [], trouble: [], at: 0 }, loading = false;
-let view = { tab: 'free' };
+let view = { tab: 'free' }, drag = null;
 
 const today = () => L.wall(Date.now(), tz).key;
 const connected = () => S.sample || S.bridge || S.feeds.length;
@@ -186,11 +188,13 @@ function free() {
 }
 
 /* ---------- Today ---------- */
+const eventRow = e => h('li', { class: !e.allDay && e.start <= Date.now() && e.end > Date.now() ? 'now' : null }, h('time', {}, e.allDay ? 'All day' : e.from ? L.capital(e.from) : 'Earlier'),
+  h('div', {}, h('b', {}, e.title), !e.allDay && h('small', {}, e.to ? `until ${e.to}` : 'into the next day')));
+const missing = () => [!connected() && h('p', {}, 'Connect a calendar in Set up to fill this in.'), S.sample && h('p', {}, 'This is sample data.'), live.trouble.length > 0 && h('p', { class: 'bad' }, `Couldn't reach ${live.trouble.join(' or ')}. Something may be missing.`)];
 function todayView() {
   tone('paper');
-  const d = data(), t = today(), a = L.at(t, 0, tz), b = L.at(L.addDays(t, 1), 0, tz), now = Date.now();
-  const plans = S.plans.filter(p => !live.events.some(e => e.start === p.start && e.title === p.name)).map(p => ({ ...p, title: p.name }));
-  const ev = [...live.events, ...plans].filter(e => e.start < b && e.end > a && (!e.allDay || L.wall(e.start, tz).key === t)).sort((x, y) => (y.allDay || 0) - (x.allDay || 0) || x.start - y.start);
+  const d = data(), t = today(), b = L.at(L.addDays(t, 1), 0, tz), now = Date.now();
+  const ev = L.onDay(d, t);
   const late = d.tasks.filter(x => x.due <= now && x.due > now - 3 * 864e5), due = d.tasks.filter(x => x.due > now && x.due < b);
   const doToday = new Set(L.fitHomework(d).placed.filter(p => p.key === t).map(p => p.task.id));
   const ahead = d.tasks.filter(x => x.due >= b && doToday.has(x.id)).sort((x, y) => x.due - y.due).slice(0, 2);
@@ -211,13 +215,24 @@ function todayView() {
     return h('li', {}, h('time', {}, 'Email'), h('div', {}, h('b', {}, m.subject || 'No subject'), h('small', {}, m.from)), h('div', { class: 'open' }, by, h('div', { class: 'acts' }, link('Add it', () => settle(true)), link('Ignore', () => settle(false)))));
   };
   const title = h('input', { id: 'tt', required: true, autocomplete: 'off' }), day = h('input', { id: 'td', type: 'date', value: t, min: t, required: true });
-  return h('div', { class: 'page' }, h('h1', {}, `${L.dayName(t)} ${+t.slice(8)}`), !connected() && h('p', {}, 'Connect a calendar in Set up to fill this in.'), S.sample && h('p', {}, 'This is sample data.'), live.trouble.length > 0 && h('p', { class: 'bad' }, `Couldn't reach ${live.trouble.join(' or ')}. Something may be missing.`),
+  return h('div', { class: 'page' }, h('h1', {}, `${L.dayName(t)} ${+t.slice(8)}`), missing(),
     h('h2', {}, 'Happening'), ev.length ? h('ul', { class: 'rows' }, ev.map(e => h('li', { class: e.start <= now && e.end > now && !e.allDay ? 'now' : null }, h('time', {}, e.allDay ? 'All day' : L.capital(L.clock(L.wall(e.start, tz).min))), h('div', {}, h('b', {}, e.title), !e.allDay && h('small', {}, `until ${L.clock(L.wall(e.end, tz).min)}`))))) : h('p', {}, 'Nothing on the calendar.'),
     h('h2', {}, 'To do'), due.length ? h('ul', { class: 'rows' }, due.map(task)) : h('p', {}, 'Nothing is due today.'),
     ahead.length > 0 && [h('h2', {}, 'Good day to start'), h('ul', { class: 'rows' }, ahead.map(task))],
     mails.length > 0 && [h('h2', {}, 'From your email'), h('p', {}, 'These might need something from you.'), h('ul', { class: 'rows' }, mails.map(mailRow))],
     late.length > 0 && [h('h2', {}, 'Did you finish these?'), h('ul', { class: 'rows' }, late.map(task))],
     h('details', {}, h('summary', {}, 'Add something'), h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); S.own.push(L.toTask(uid(), title.value.trim(), L.at(day.value, 1439, tz))); save(); draw(); } }, h('label', { for: 'tt' }, 'What needs doing?', title), h('label', { for: 'td' }, 'By when?', day), h('button', { class: 'solid' }, 'Add'))));
+}
+
+/* ---------- Week ---------- */
+function weekView() {
+  tone('paper');
+  const d = data(), t = today();
+  return h('div', { class: 'page' }, h('h1', {}, 'Your week'), missing(), [...Array(7)].map((_, i) => {
+    const k = L.addDays(t, i), ev = L.onDay(d, k), due = d.tasks.filter(x => x.due > Date.now() && L.wall(x.due, tz).key === k).sort((x, y) => x.due - y.due);
+    return h('section', { class: 'day' }, h('h2', {}, h('span', {}, String(+k.slice(8))), i ? L.dayName(k) : 'Today'),
+      ev.length + due.length ? h('ul', { class: 'rows' }, ev.map(eventRow), due.map(x => h('li', {}, h('time', {}, 'Due'), h('div', {}, h('b', {}, x.title), x.course && h('small', {}, x.course))))) : h('p', {}, live.at || !connected() ? 'Nothing planned.' : 'Checking.'));
+  }));
 }
 
 /* ---------- Set up ---------- */
@@ -242,7 +257,7 @@ function setup() {
       try { L.parseICS(await readFeed(f.url), { now: Date.now(), tz, kind: f.kind }); S.feeds.push(f); S.sample = false; save(); await refresh(); note(`${f.name} is connected.`); } catch { err.textContent = "That address didn't return a calendar. Copy the whole link and try again."; }
     } }, h('label', { for: 'fk' }, 'Which calendar?', kind), h('label', { for: 'fu' }, 'Its private address', url), h('button', { class: 'solid' }, 'Connect'), err),
     h('h2', {}, 'Your privacy'), h('p', {}, 'Calendar events and emails are read straight from your own Google account and never saved here. This browser keeps your plans, homework times and its own key. Nothing is tracked.'), h('p', {}, 'On a shared or lost device, erase it here. If you lose a device, run signOutEverywhere in your Google script.'),
-    view.erase ? h('div', { class: 'acts' }, h('button', { class: 'solid', onclick: async () => { if (S.bridge) await bridge('bye').catch(() => {}); localStorage.removeItem(KEY); location.reload(); } }, 'Yes, erase it all'), link('Never mind', () => { view.erase = false; draw(); }))
+    view.erase ? h('div', { class: 'acts' }, h('button', { class: 'solid', onclick: async () => { if (S.bridge) await bridge('bye').catch(() => {}); if (!DEMO) localStorage.removeItem(KEY); location.reload(); } }, 'Yes, erase it all'), link('Never mind', () => { view.erase = false; draw(); }))
       : link('Erase everything on this device', () => { view.erase = true; draw(); }));
 }
 
@@ -250,11 +265,59 @@ function setup() {
 // Never run inside another site's page.
 if (window.top !== window.self) { document.body.textContent = ''; throw new Error('framed'); }
 function draw() {
+  if (drag) { drag.stale = true; return; } // wait until the finger lifts
   for (const b of document.querySelectorAll('nav button')) b.dataset.go === view.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  document.getElementById('main').replaceChildren(({ free, today: todayView, setup })[view.tab]());
+  document.getElementById('main').replaceChildren(({ free, today: todayView, week: weekView, setup })[view.tab]());
 }
 function go(tab) { hush(); view = { tab }; draw(); scrollTo(0, 0); }
+/* Swipe left or right to change section. Up and down still scrolls. */
+const TABS = ['free', 'today', 'week', 'setup'], main = document.getElementById('main'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+// The timer matters: a paused animation must never leave a page stuck off screen.
+async function slide(from, to, ms) {
+  if (calm.matches) return;
+  const a = main.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: ms, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+  await Promise.race([a.finished.catch(() => {}), new Promise(r => setTimeout(r, ms + 60))]);
+  return a;
+}
+// Half-typed answers would be lost by leaving the page.
+const typing = () => view.keep || document.activeElement?.matches('input:not([type=date]):not([type=time])') || [...main.querySelectorAll('form.stack input:not([type=date])')].some(x => x.value);
+let sliding = false;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length > 1) { if (drag) finish(true); return; }
+  // Safari keeps the very edge of the screen for its own back and forward swipes.
+  const x = e.touches[0].clientX, edge = !navigator.standalone && (x < 20 || x > innerWidth - 20);
+  if (!sliding && !edge && !typing()) drag = { x, y: e.touches[0].clientY, at: e.timeStamp, dx: 0, axis: '' };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!drag || drag.axis === 'y') return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.axis) { if (Math.hypot(dx, dy) < 10) return; drag.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y'; if (drag.axis === 'y') return; }
+  drag.next = TABS[TABS.indexOf(view.tab) + (dx < 0 ? 1 : -1)];
+  drag.dx = drag.next ? dx : dx / 4;
+  if (!calm.matches) main.style.transform = `translateX(${drag.dx}px)`;
+}, { passive: true });
+async function finish(cancelled, at = 0) {
+  const d = drag; drag = null; if (!d) return;
+  main.style.transform = '';
+  const w = innerWidth, far = Math.abs(d.dx) > w * .28 || (Math.abs(d.dx) > 40 && Math.abs(d.dx) / (at - d.at) > .45);
+  if (d.axis !== 'x' || !d.dx) { if (d.stale) draw(); return; }
+  sliding = true;
+  try {
+    if (!cancelled && d.next && far) {
+      const way = Math.sign(d.dx);
+      const out = await slide(d.dx, way * w, 130);
+      go(d.next);
+      const come = slide(-way * w, 0, 220); out?.cancel(); (await come)?.cancel();
+    } else { (await slide(d.dx, 0, 160))?.cancel(); if (d.stale) draw(); }
+  } finally { sliding = false; }
+}
+document.addEventListener('touchend', e => finish(false, e.timeStamp));
+document.addEventListener('touchcancel', () => finish(true));
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => go(b.dataset.go));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - live.at > 6e4) refresh(true); });
 setInterval(() => { if (!document.hidden && Date.now() - live.at > 3e5) refresh(true); }, 6e4);
+if (DEMO) document.addEventListener('demo-clash', () => {
+  const p = S.plans[0]; if (!p) return;
+  live.events.push({ id: 'surprise', title: 'Interview', start: p.start + 18e5, end: p.end, source: 'Sample' }); hush(); view = { tab: 'free' }; draw();
+});
 draw(); refresh();

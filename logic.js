@@ -310,6 +310,14 @@ const spanText = (a, b, tz) => {
   return x.slice(-2) === y.slice(-2) && /[AP]M$/.test(x) ? `${x.slice(0, -3)} to ${y}` : `${x} to ${y}`;
 };
 export const rangeText = spanText;
+// Everything on one day, all-day things first. A plan and its own calendar event count once.
+export function onDay(data, key) {
+  const { tz } = data, a = at(key, 0, tz), b = at(addDays(key, 1), 0, tz);
+  const plans = data.plans.filter(p => !data.events.some(e => e.start === p.start && e.title === p.name)).map(p => ({ ...p, title: p.name }));
+  return [...data.events, ...plans].filter(e => e.start < b && e.end > a)
+    .map(e => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay || (e.start <= a && e.end >= b), from: e.start < a ? '' : clock(wall(e.start, tz).min), to: e.end > b ? '' : clock(wall(e.end, tz).min) }))
+    .sort((x, y) => y.allDay - x.allDay || x.start - y.start);
+}
 export function busyness(data, key) {
   const { tz } = data, a = at(key, 600, tz), b = at(key, 1320, tz);
   const open = gaps(a, b, [...data.events.filter(e => !e.allDay), ...data.plans]).reduce((s, g) => s + g.end - g.start, 0);
