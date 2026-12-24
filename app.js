@@ -228,25 +228,27 @@ function setup() {
   const names = { canvas: 'Canvas', calendar: 'Calendar' };
   return h('div', { class: 'page' }, h('h1', {}, 'Set up'),
     S.sample && h('p', {}, 'You are looking at sample data. ', link('Stop using it', () => { S.sample = false; S.plans = []; S.done = {}; S.logs = []; S.spent = {}; S.timer = null; live = { events: [], tasks: [], mail: [], trouble: [], at: 0 }; save(); refresh(); draw(); })),
-    h('h2', {}, 'Google Calendar'), S.bridge ? [h('p', {}, live.trouble.includes('Google Calendar') ? "Connected, but it isn't answering right now." : 'Connected. New plans go straight onto it.'), link('Disconnect', () => { S.bridge = null; save(); refresh(); draw(); })]
+    h('h2', {}, 'Google Calendar'), S.bridge ? [h('p', {}, live.trouble.includes('Google Calendar') ? "Connected, but it isn't answering right now." : 'Connected. New plans go straight onto it.'), link('Disconnect', async () => { await bridge('bye').catch(() => {}); S.bridge = null; save(); refresh(); draw(); })]
       : [h('p', {}, 'Paste the two things from the Google script. The steps are in the README on your computer.'), h('form', { class: 'stack', onsubmit: async e => {
         e.preventDefault(); berr.textContent = '';
         if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(bu.value.trim())) { berr.textContent = 'That address should start with https://script.google.com and end with /exec.'; return; }
-        S.bridge = { url: bu.value.trim(), key: bk.value.trim() };
-        try { await bridge('ping'); S.sample = false; save(); await refresh(); note('Google Calendar is connected.'); } catch (x) { S.bridge = null; berr.textContent = x.message === 'wrong key' ? "The key doesn't match." : "I couldn't reach that script. Check that access is set to Anyone."; }
-      } }, h('label', { for: 'bu' }, 'Web app address', bu), h('label', { for: 'bk' }, 'Key', bk), h('button', { class: 'solid' }, 'Connect'), berr)],
+        S.bridge = { url: bu.value.trim() };
+        try { S.bridge.key = (await bridge('pair', { code: bk.value.trim() })).key; bk.value = ''; S.sample = false; save(); await refresh(); note('Google Calendar is connected.'); } catch (x) { S.bridge = null; berr.textContent = x.message === 'bad code' ? 'That code is wrong or has expired. Run setup in the script again for a new one.' : "I couldn't reach that script. Check that access is set to Anyone."; }
+      } }, h('label', { for: 'bu' }, 'Web app address', bu), h('label', { for: 'bk' }, 'One-time code', bk), h('button', { class: 'solid' }, 'Connect'), berr)],
     h('h2', {}, 'Canvas and other calendars'), S.feeds.length > 0 && h('ul', { class: 'rows' }, S.feeds.map(f => h('li', {}, h('time', {}, live.trouble.includes(f.name) ? 'Not working' : 'Working'), h('div', {}, h('b', {}, f.name), h('br'), link('Remove', () => { S.feeds = S.feeds.filter(x => x !== f); save(); refresh(); draw(); }))))),
     h('details', {}, h('summary', {}, 'Where do I find the address?'), h('ul', { class: 'plain' }, h('li', {}, 'Canvas on a computer: Calendar, then Calendar Feed at the bottom right.'), h('li', {}, "Google: the calendar's settings, then Secret address in iCal format."), h('li', {}, 'Outlook on the web: Settings, Calendar, Shared calendars, Publish, then the ICS link.')), h('p', {}, 'Treat these like passwords. Anyone who has one can read that calendar.')),
     h('form', { class: 'stack', onsubmit: async e => {
       e.preventDefault(); err.textContent = ''; if (!S.bridge && location.protocol === 'https:') { err.textContent = 'Connect Google first. Your script is what fetches this for the online version.'; return; } const f = { id: uid(), kind: kind.value, name: names[kind.value] + (S.feeds.some(x => x.kind === kind.value) ? ` ${S.feeds.length + 1}` : ''), url: url.value.trim().replace(/^webcal:/, 'https:') };
       try { L.parseICS(await readFeed(f.url), { now: Date.now(), tz, kind: f.kind }); S.feeds.push(f); S.sample = false; save(); await refresh(); note(`${f.name} is connected.`); } catch { err.textContent = "That address didn't return a calendar. Copy the whole link and try again."; }
     } }, h('label', { for: 'fk' }, 'Which calendar?', kind), h('label', { for: 'fu' }, 'Its private address', url), h('button', { class: 'solid' }, 'Connect'), err),
-    h('h2', {}, 'Your privacy'), h('p', {}, 'Your calendar, to-dos and key stay in this browser and your own Google account. There is no tracking and no other server.'), h('p', {}, 'On a shared or lost device, erase it here. To cut off access everywhere, delete the deployment in your Google script.'),
-    view.erase ? h('div', { class: 'acts' }, h('button', { class: 'solid', onclick: () => { clearTimeout(noteTimer); localStorage.removeItem(KEY); location.reload(); } }, 'Yes, erase it all'), link('Never mind', () => { view.erase = false; draw(); }))
+    h('h2', {}, 'Your privacy'), h('p', {}, 'Calendar events and emails are read straight from your own Google account and never saved here. This browser keeps your plans, homework times and its own key. Nothing is tracked.'), h('p', {}, 'On a shared or lost device, erase it here. If you lose a device, run signOutEverywhere in your Google script.'),
+    view.erase ? h('div', { class: 'acts' }, h('button', { class: 'solid', onclick: async () => { if (S.bridge) await bridge('bye').catch(() => {}); localStorage.removeItem(KEY); location.reload(); } }, 'Yes, erase it all'), link('Never mind', () => { view.erase = false; draw(); }))
       : link('Erase everything on this device', () => { view.erase = true; draw(); }));
 }
 
 /* ---------- running ---------- */
+// Never run inside another site's page.
+if (window.top !== window.self) { document.body.textContent = ''; throw new Error('framed'); }
 function draw() {
   for (const b of document.querySelectorAll('nav button')) b.dataset.go === view.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   document.getElementById('main').replaceChildren(({ free, today: todayView, setup })[view.tab]());
