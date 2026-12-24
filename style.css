@@ -1,6 +1,6 @@
 :root{--blue:#1D4ED8;--navy:#14245C;--sky:#7CCBF7;--ink:#0F1C4A;--ground:var(--blue);--on:#fff;--a:#1739A6;--b:#3B6BF0;--c:#14245C}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}html{overflow-x:clip}body{overflow-x:clip;touch-action:pan-y pinch-zoom}
+html,body{height:100%}html{overflow-x:clip;overscroll-behavior-y:none}body{overflow-x:clip;touch-action:pan-y pinch-zoom}
 body{margin:0;font:400 17px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--ground);color:var(--on);display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
 body[data-tone=no]{--ground:#14245C;--a:#1D4ED8;--b:#24408F;--c:#0C1740}
 body[data-tone=partly],body[data-tone=tight]{--ground:#7CCBF7;--on:#0F1C4A;--a:#4FB2EE;--b:#A9DEFB;--c:#1D4ED8}

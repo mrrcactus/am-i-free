@@ -288,14 +288,19 @@ document.addEventListener('touchstart', e => {
   const x = e.touches[0].clientX, edge = !navigator.standalone && (x < 20 || x > innerWidth - 20);
   if (!sliding && !edge && !typing()) drag = { x, y: e.touches[0].clientY, at: e.timeStamp, dx: 0, axis: '' };
 }, { passive: true });
+// Each touch either scrolls or swipes, never both. The first move decides, because once a phone starts scrolling it can't be stopped.
 document.addEventListener('touchmove', e => {
+  if (sliding && e.cancelable) e.preventDefault();
   if (!drag || drag.axis === 'y') return;
   const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
-  if (!drag.axis) { if (Math.hypot(dx, dy) < 10) return; drag.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y'; if (drag.axis === 'y') return; }
+  if (!drag.axis) { if (!dx && !dy) return; drag.axis = e.cancelable && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (drag.axis === 'y') return; }
+  if (e.cancelable) e.preventDefault();
+  // Ignore the first few pixels, so a slightly crooked tap doesn't nudge the page.
+  const by = Math.sign(dx) * Math.max(0, Math.abs(dx) - 10);
   drag.next = TABS[TABS.indexOf(view.tab) + (dx < 0 ? 1 : -1)];
-  drag.dx = drag.next ? dx : dx / 4;
+  drag.dx = drag.next ? by : by / 4;
   if (!calm.matches) main.style.transform = `translateX(${drag.dx}px)`;
-}, { passive: true });
+}, { passive: false });
 async function finish(cancelled, at = 0) {
   const d = drag; drag = null; if (!d) return;
   main.style.transform = '';
